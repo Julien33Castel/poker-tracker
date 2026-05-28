@@ -401,13 +401,22 @@ async function driveLoad() {
     );
     const data = await res.json();
     if (data.sessions) {
-      sessions = data.sessions;
-      saveSessions(sessions);
+      // MERGE: keep local sessions not already on Drive (deduplicate by date+players+recaves+place)
+      const driveKeys = new Set(data.sessions.map(s => s.date+'|'+s.players+'|'+s.recaves_total+'|'+s.place));
+      const localOnly = sessions.filter(s => !driveKeys.has(s.date+'|'+s.players+'|'+s.recaves_total+'|'+s.place));
+      sessions = [...data.sessions, ...localOnly];
+      sessions.sort((a,b) => a.date.localeCompare(b.date));
+      localStorage.setItem('poker_sessions_v2', JSON.stringify(sessions));
     }
     if (data.dettes) {
-      dettes = data.dettes;
-      saveDettes(dettes);
+      // MERGE: add local dettes not on Drive (deduplicate by name)
+      const driveNames = new Set(data.dettes.map(d => d.name));
+      const localOnly = dettes.filter(d => !driveNames.has(d.name));
+      dettes = [...data.dettes, ...localOnly];
+      localStorage.setItem('poker_dettes', JSON.stringify(dettes));
     }
+    // Push merged result back to Drive
+    await driveSave();
     const now = new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
     setSyncStatus('synced', now);
     if (currentPage === 'home') renderHome();
@@ -481,16 +490,6 @@ function renderDriveSection() {
 // DATA
 // ═══════════════════════════════════════════════════════
 const MISE = 5;
-const SAMPLE = [
-  {id:1,date:'2026-01-23',players:9,recaves_total:5,my_recaves:1,place:'loser',who:'Popo, Lou, Lucas, PH, Mika, Jerem, Yass, Yo',comment:'Winner Lou'},
-  {id:2,date:'2026-01-23',players:8,recaves_total:4,my_recaves:0,place:'loser',who:'Popo, Lou, Lucas, Mika, Jerem, Yass, Yo',comment:'Winner Yo, parti plus tôt'},
-  {id:3,date:'2026-01-29',players:6,recaves_total:3,my_recaves:1,place:'second',who:'Popo, Jerem, Lou, Yass, Yo',comment:'Winner Jerem, beau heads up'},
-  {id:4,date:'2026-01-29',players:7,recaves_total:4,my_recaves:0,place:'winner',who:'Popo, Jerem, Lou, Yass, Yo, Mika',comment:'Bad beat Yass — suite ouverte floppée, set à la turn, ma suite à la river'},
-  {id:5,date:'2026-01-29',players:6,recaves_total:3,my_recaves:1,place:'loser',who:'Jerem, Lou, Yass, Yo, Mika',comment:''},
-  {id:6,date:'2026-02-01',players:6,recaves_total:3,my_recaves:0,place:'loser',who:'Jerem, popo, yo, lucas, lou',comment:''},
-  {id:7,date:'2026-02-08',players:7,recaves_total:5,my_recaves:2,place:'winner',who:'Lou, Popo, Yass, Jerem, Mika, Yo',comment:''},
-  {id:8,date:'2026-02-15',players:5,recaves_total:2,my_recaves:0,place:'second',who:'Lou, Yass, Jerem, Yo',comment:'Bonne session'},
-];
 
 function calcGain(players, recaves_total, my_recaves, place) {
   const pot = (players + recaves_total) * MISE;
@@ -503,9 +502,7 @@ function calcGain(players, recaves_total, my_recaves, place) {
 
 function loadSessions() {
   const raw = localStorage.getItem('poker_sessions_v2');
-  if (raw) return JSON.parse(raw);
-  const data = SAMPLE.map(s => ({ ...s, gain: calcGain(s.players, s.recaves_total, s.my_recaves, s.place) }));
-  saveSessions(data); return data;
+  return raw ? JSON.parse(raw) : [];
 }
 function saveSessions(s) { localStorage.setItem('poker_sessions_v2', JSON.stringify(s)); scheduleDriveSync(); }
 function loadDettes() { return JSON.parse(localStorage.getItem('poker_dettes') || '[]'); }
@@ -576,7 +573,30 @@ function renderHome() {
     <div class="stat-card"><div class="lbl">Parties</div><div class="val neu">${sessions.length}</div></div>`;
   renderBars('bars-home', sessions.slice(-7));
   const last15 = sessions.slice().reverse().slice(0,15);
-  document.getElementById('home-sessions').innerHTML = last15.map(sessionItemHtml).join('') || '<div class="empty">Aucune partie enregistrée</div>';
+  const emptyHtml = isTokenValid()
+    ? '<div class="empty"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><div>Aucune partie — appuie sur + pour commencer</div></div>'
+    : `<div style="margin:16px 12px">
+        <div class="drive-card" style="margin:0">
+          <div style="margin-bottom:12px">
+            <svg width="36" height="31" viewBox="0 0 87.3 78" fill="none" style="margin:0 auto;display:block">
+              <path d="M6.6 66.85l3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8H1.1c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
+              <path d="M43.65 25L29.9 1.2C28.55 2 27.4 3.1 26.6 4.5L1.2 48.55c-.8 1.4-1.2 2.95-1.2 4.5h27.5z" fill="#00ac47"/>
+              <path d="M73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5H59.8l5.85 11.45z" fill="#ea4335"/>
+              <path d="M43.65 25L57.4 1.2C56.05.4 54.5 0 52.9 0H34.4c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d"/>
+              <path d="M59.8 53.05H27.5L13.75 76.85c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc"/>
+              <path d="M73.4 26.5l-12.65-21.9c-.8-1.4-1.95-2.5-3.3-3.3L43.65 25l16.15 28.05H87.3c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
+            </svg>
+          </div>
+          <h3 style="font-size:15px;margin-bottom:6px">Connecte Google Drive</h3>
+          <p style="font-size:12px;margin-bottom:14px">Sauvegarde automatique dans le cloud — tes données survivent à tout.</p>
+          <button class="btn-drive" onclick="driveSignIn()">
+            <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+            Se connecter avec Google
+          </button>
+          <div style="margin-top:12px;font-size:11px;color:var(--text3);text-align:center">ou appuie sur + pour commencer sans compte</div>
+        </div>
+      </div>`;
+  document.getElementById('home-sessions').innerHTML = last15.map(sessionItemHtml).join('') || emptyHtml;
 }
 
 function renderBars(id, data) {
