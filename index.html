@@ -126,6 +126,12 @@ nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
 #sync-status.syncing .sync-dot{animation:pulse 1s infinite}
 
+.session-compact{margin:0 12px 2px;background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-sm);display:flex;align-items:center;padding:8px 12px;gap:10px;cursor:pointer}
+.session-compact:active{border-color:var(--border2)}
+.sc-date{font-size:11px;color:var(--text3);font-family:var(--mono);min-width:52px;flex-shrink:0}
+.sc-gain{font-family:var(--mono);font-size:14px;font-weight:700;margin-left:auto;flex-shrink:0}
+.sc-players{font-size:11px;color:var(--text3);font-family:var(--mono)}
+
 /* DRIVE CONNECT CARD */
 .drive-card{background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius);padding:20px;text-align:center;margin:0 16px 16px}
 .drive-card h3{font-size:16px;font-weight:700;margin-bottom:8px}
@@ -165,7 +171,17 @@ nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width
 
     <!-- SESSIONS -->
     <div class="page" id="page-sessions">
-      <div class="topbar"><h1>Mes parties</h1><div class="sub" id="sessions-count"></div></div>
+      <div class="topbar">
+        <div><h1>Mes parties</h1><div class="sub" id="sessions-count"></div></div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <button id="btn-view-toggle" onclick="toggleSessionsView()" style="background:var(--bg3);border:1px solid var(--border2);color:var(--text2);border-radius:var(--radius-sm);padding:7px 10px;font-size:13px;font-family:var(--sans);cursor:pointer;display:flex;align-items:center;gap:5px">
+            <svg id="icon-compact" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            <svg id="icon-detail" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="5" rx="1"/><rect x="3" y="10" width="18" height="5" rx="1"/><rect x="3" y="17" width="18" height="5" rx="1"/></svg>
+            <span id="view-label">Compact</span>
+          </button>
+          <button onclick="openSessionForm(null)" style="background:var(--green);color:#000;border:none;border-radius:var(--radius-sm);padding:7px 12px;font-size:18px;font-weight:700;line-height:1;cursor:pointer">+</button>
+        </div>
+      </div>
       <div id="all-sessions"></div>
     </div>
 
@@ -612,10 +628,33 @@ function renderBars(id, data) {
 // ═══════════════════════════════════════════════════════
 // SESSIONS
 // ═══════════════════════════════════════════════════════
+let sessionsViewCompact = false;
+
+function toggleSessionsView() {
+  sessionsViewCompact = !sessionsViewCompact;
+  document.getElementById('view-label').textContent = sessionsViewCompact ? 'Détaillé' : 'Compact';
+  document.getElementById('icon-compact').style.display = sessionsViewCompact ? 'block' : 'none';
+  document.getElementById('icon-detail').style.display = sessionsViewCompact ? 'none' : 'block';
+  renderSessions();
+}
+
+function sessionCompactHtml(s) {
+  const dot = s.place==='winner'?'var(--green)':s.place==='second'?'var(--amber)':'var(--red)';
+  return `<div class="session-compact" onclick="openSessionForm(${s.id})">
+    <div style="width:7px;height:7px;border-radius:50%;background:${dot};flex-shrink:0"></div>
+    <div class="sc-date">${fmtDate(s.date)}</div>
+    <div style="flex:1;min-width:0">${badgeHtml(s.place)}</div>
+    <div class="sc-players">${s.players}j</div>
+    <div class="sc-gain ${gainClass(s.gain)}">${fmtGain(s.gain)}</div>
+  </div>`;
+}
+
 function renderSessions() {
   const sorted = sessions.slice().reverse();
   document.getElementById('sessions-count').textContent = sorted.length+' parties';
-  document.getElementById('all-sessions').innerHTML = sorted.map(sessionItemHtml).join('') || '<div class="empty">Aucune partie</div>';
+  document.getElementById('all-sessions').innerHTML = sorted.length
+    ? (sessionsViewCompact ? sorted.map(sessionCompactHtml).join('') : sorted.map(sessionItemHtml).join(''))
+    : '<div class="empty">Aucune partie</div>';
 }
 
 // ═══════════════════════════════════════════════════════
@@ -914,22 +953,18 @@ function importCSV(event){
       const sLines=parts[0].trim().split('\n').filter(l=>l.trim());
       const sH=sLines[0].split(',');
       let imported=0,skipped=0;
-      // Count occurrences of each key already in sessions (date+players+recaves+place+gain)
-      const existingCount={};
-      sessions.forEach(s=>{const k=s.date+'|'+s.players+'|'+s.recaves_total+'|'+s.place+'|'+s.gain;existingCount[k]=(existingCount[k]||0)+1;});
-      const importSeen={};
+      // Deduplicate by ID — most reliable key
+      const existingIds=new Set(sessions.map(s=>String(s.id)));
       sLines.slice(1).forEach(line=>{
         if(!line.trim())return;
         const vals=parseCSVLine(line);
         const obj={};sH.forEach((h,i)=>{obj[h.trim()]=vals[i]?vals[i].trim():'';});
-        obj.id=parseInt(obj.id)||Date.now()+Math.random();
+        obj.id=parseInt(obj.id);
         obj.players=parseInt(obj.players)||0;obj.recaves_total=parseInt(obj.recaves_total)||0;
         obj.my_recaves=parseInt(obj.my_recaves)||0;
         obj.gain=parseInt(obj.gain)||calcGain(obj.players,obj.recaves_total,obj.my_recaves,obj.place);
-        const key=obj.date+'|'+obj.players+'|'+obj.recaves_total+'|'+obj.place+'|'+obj.gain;
-        importSeen[key]=(importSeen[key]||0)+1;
-        if((existingCount[key]||0)>=importSeen[key]){skipped++;return;}
-        sessions.push(obj);imported++;
+        if(existingIds.has(String(obj.id))){skipped++;return;}
+        sessions.push(obj);existingIds.add(String(obj.id));imported++;
       });
       if(parts[1]){
         const dLines=parts[1].trim().split('\n').filter(l=>l.trim());
