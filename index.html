@@ -914,7 +914,10 @@ function importCSV(event){
       const sLines=parts[0].trim().split('\n').filter(l=>l.trim());
       const sH=sLines[0].split(',');
       let imported=0,skipped=0;
-      const existing=new Set(sessions.map(s=>s.date+'|'+s.players+'|'+s.recaves_total+'|'+s.place));
+      // Count occurrences of each key already in sessions (date+players+recaves+place+gain)
+      const existingCount={};
+      sessions.forEach(s=>{const k=s.date+'|'+s.players+'|'+s.recaves_total+'|'+s.place+'|'+s.gain;existingCount[k]=(existingCount[k]||0)+1;});
+      const importSeen={};
       sLines.slice(1).forEach(line=>{
         if(!line.trim())return;
         const vals=parseCSVLine(line);
@@ -923,9 +926,10 @@ function importCSV(event){
         obj.players=parseInt(obj.players)||0;obj.recaves_total=parseInt(obj.recaves_total)||0;
         obj.my_recaves=parseInt(obj.my_recaves)||0;
         obj.gain=parseInt(obj.gain)||calcGain(obj.players,obj.recaves_total,obj.my_recaves,obj.place);
-        const key=obj.date+'|'+obj.players+'|'+obj.recaves_total+'|'+obj.place;
-        if(existing.has(key)){skipped++;return;}
-        sessions.push(obj);existing.add(key);imported++;
+        const key=obj.date+'|'+obj.players+'|'+obj.recaves_total+'|'+obj.place+'|'+obj.gain;
+        importSeen[key]=(importSeen[key]||0)+1;
+        if((existingCount[key]||0)>=importSeen[key]){skipped++;return;}
+        sessions.push(obj);imported++;
       });
       if(parts[1]){
         const dLines=parts[1].trim().split('\n').filter(l=>l.trim());
