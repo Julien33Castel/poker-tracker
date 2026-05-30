@@ -117,6 +117,21 @@ nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width
 .place-btn.active-lose{background:var(--red-dim);border-color:var(--red);color:var(--red)}
 .place-btn.active-second{background:var(--amber-dim);border-color:var(--amber);color:var(--amber)}
 
+.blinde-btn{flex:1;padding:10px 6px;border-radius:var(--radius-sm);border:1px solid var(--border2);background:none;color:var(--text2);font-family:var(--mono);font-size:13px;font-weight:600;cursor:pointer;transition:all .2s;text-align:center}
+.blinde-btn.active{background:var(--green-dim);border-color:var(--green);color:var(--green)}
+
+/* HEATMAP */
+.heatmap-month{margin-bottom:20px}
+.heatmap-month-label{font-size:11px;color:var(--text3);font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px}
+.heatmap-grid{display:flex;flex-wrap:wrap;gap:3px}
+.heatmap-cell{width:18px;height:18px;border-radius:3px;cursor:pointer;transition:transform .1s;position:relative;flex-shrink:0}
+.heatmap-cell:active{transform:scale(1.3)}
+.heatmap-cell.win{background:var(--green)}
+.heatmap-cell.second{background:var(--amber)}
+.heatmap-cell.lose{background:var(--red)}
+.heatmap-cell.empty{background:var(--bg3)}
+.heatmap-tooltip{position:fixed;background:var(--bg2);border:1px solid var(--border2);border-radius:var(--radius-sm);padding:7px 10px;font-size:12px;font-family:var(--mono);pointer-events:none;z-index:1000;white-space:nowrap;transform:translate(-50%,-110%)}
+
 /* SYNC STATUS PILL */
 #sync-status{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-family:var(--mono);padding:4px 10px;border-radius:20px;border:1px solid var(--border2);background:var(--bg3);color:var(--text2);transition:all .3s}
 #sync-status.syncing{border-color:var(--amber);color:var(--amber)}
@@ -175,8 +190,6 @@ nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width
         <div><h1>Mes parties</h1><div class="sub" id="sessions-count"></div></div>
         <div style="display:flex;align-items:center;gap:8px">
           <button id="btn-view-toggle" onclick="toggleSessionsView()" style="background:var(--bg3);border:1px solid var(--border2);color:var(--text2);border-radius:var(--radius-sm);padding:7px 10px;font-size:13px;font-family:var(--sans);cursor:pointer;display:flex;align-items:center;gap:5px">
-            <svg id="icon-compact" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:none"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-            <svg id="icon-detail" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="5" rx="1"/><rect x="3" y="10" width="18" height="5" rx="1"/><rect x="3" y="17" width="18" height="5" rx="1"/></svg>
             <span id="view-label">Compact</span>
           </button>
           <button onclick="openSessionForm(null)" style="background:var(--green);color:#000;border:none;border-radius:var(--radius-sm);padding:7px 12px;font-size:18px;font-weight:700;line-height:1;cursor:pointer">+</button>
@@ -199,6 +212,53 @@ nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width
       </div>
       <div id="dettes-summary" style="padding:0 16px 12px"></div>
       <div id="dettes-list"></div>
+    </div>
+
+    <!-- TIMER -->
+    <div class="page" id="page-timer">
+      <div class="topbar"><h1>⏱ Blindes</h1></div>
+      <div id="timer-content" style="display:flex;flex-direction:column;align-items:center;padding:24px 20px 0">
+
+        <!-- Preset buttons -->
+        <div style="display:flex;gap:8px;margin-bottom:32px;width:100%">
+          <button class="blinde-btn active" onclick="setDuration(12,this)">12 min</button>
+          <button class="blinde-btn" onclick="setDuration(10,this)">10 min</button>
+          <button class="blinde-btn" onclick="setDuration(8,this)">8 min</button>
+          <button class="blinde-btn" onclick="setDuration(6,this)">6 min</button>
+        </div>
+
+        <!-- Big timer circle -->
+        <div style="position:relative;width:240px;height:240px;margin-bottom:32px">
+          <svg width="240" height="240" viewBox="0 0 240 240" style="position:absolute;inset:0;transform:rotate(-90deg)">
+            <circle cx="120" cy="120" r="108" fill="none" stroke="var(--bg3)" stroke-width="8"/>
+            <circle id="timer-arc" cx="120" cy="120" r="108" fill="none" stroke="var(--green)" stroke-width="8"
+              stroke-linecap="round"
+              stroke-dasharray="678.6" stroke-dashoffset="0"
+              style="transition:stroke-dashoffset .5s linear,stroke .3s"/>
+          </svg>
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px">
+            <div id="timer-display" style="font-size:52px;font-weight:700;font-family:var(--mono);letter-spacing:-.02em">12:00</div>
+            <div id="timer-level" style="font-size:13px;color:var(--text2);font-family:var(--mono)">NIVEAU 1</div>
+          </div>
+        </div>
+
+        <!-- Controls -->
+        <div style="display:flex;gap:12px;width:100%;max-width:280px;margin-bottom:24px">
+          <button id="timer-start-btn" onclick="timerToggle()" style="flex:2;background:var(--green);color:#000;border:none;border-radius:var(--radius-sm);padding:16px;font-size:16px;font-weight:700;font-family:var(--sans);cursor:pointer">
+            Démarrer
+          </button>
+          <button onclick="timerReset()" style="flex:1;background:var(--bg3);border:1px solid var(--border2);color:var(--text2);border-radius:var(--radius-sm);padding:16px;font-size:14px;font-family:var(--sans);cursor:pointer">
+            Reset
+          </button>
+        </div>
+
+        <!-- Level history -->
+        <div style="width:100%">
+          <div style="font-size:11px;color:var(--text3);font-family:var(--mono);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px">Historique des niveaux</div>
+          <div id="timer-history" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+        </div>
+
+      </div>
     </div>
 
     <!-- PARAMÈTRES -->
@@ -267,6 +327,10 @@ nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width
     <button id="nav-dettes" onclick="goPage('dettes')">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
       Dettes
+    </button>
+    <button id="nav-timer" onclick="goPage('timer')">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      Timer
     </button>
     <button id="nav-params" onclick="goPage('params')">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
@@ -347,7 +411,7 @@ function driveSignOut() {
 async function driveSave() {
   if (!isTokenValid()) { setSyncStatus('error','Non connecté'); return; }
   setSyncStatus('syncing','Synchro…');
-  const payload = JSON.stringify({ sessions, dettes, savedAt: new Date().toISOString() });
+  const payload = JSON.stringify({ sessions, dettes, savedAt: new Date().toISOString(), localUpdatedAt: localStorage.getItem('localUpdatedAt') || new Date().toISOString() });
   try {
     if (!driveFileId) {
       // search for existing file first
@@ -416,22 +480,32 @@ async function driveLoad() {
       { headers: { Authorization: 'Bearer ' + gAccessToken } }
     );
     const data = await res.json();
+    const driveTime = data.savedAt ? new Date(data.savedAt).getTime() : 0;
+    const localTime = localStorage.getItem('localUpdatedAt') ? new Date(localStorage.getItem('localUpdatedAt')).getTime() : 0;
+
     if (data.sessions) {
-      // MERGE: keep local sessions not already on Drive (deduplicate by date+players+recaves+place)
-      const driveKeys = new Set(data.sessions.map(s => s.date+'|'+s.players+'|'+s.recaves_total+'|'+s.place));
-      const localOnly = sessions.filter(s => !driveKeys.has(s.date+'|'+s.players+'|'+s.recaves_total+'|'+s.place));
-      sessions = [...data.sessions, ...localOnly];
+      if (driveTime >= localTime) {
+        // Drive is newer or equal: merge local additions on top
+        const driveIds = new Set(data.sessions.map(s => String(s.id)));
+        const localOnly = sessions.filter(s => !driveIds.has(String(s.id)));
+        sessions = [...data.sessions, ...localOnly];
+      } else {
+        // Local is newer: merge Drive additions we don't have
+        const localIds = new Set(sessions.map(s => String(s.id)));
+        const driveOnly = data.sessions.filter(s => !localIds.has(String(s.id)));
+        sessions = [...sessions, ...driveOnly];
+      }
       sessions.sort((a,b) => a.date.localeCompare(b.date));
       localStorage.setItem('poker_sessions_v2', JSON.stringify(sessions));
     }
     if (data.dettes) {
-      // MERGE: add local dettes not on Drive (deduplicate by name)
       const driveNames = new Set(data.dettes.map(d => d.name));
       const localOnly = dettes.filter(d => !driveNames.has(d.name));
-      dettes = [...data.dettes, ...localOnly];
+      dettes = driveTime >= localTime ? [...data.dettes, ...localOnly] : [...dettes, ...data.dettes.filter(d => !new Set(dettes.map(x=>x.name)).has(d.name))];
       localStorage.setItem('poker_dettes', JSON.stringify(dettes));
     }
     // Push merged result back to Drive
+    localStorage.setItem('localUpdatedAt', new Date().toISOString());
     await driveSave();
     const now = new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
     setSyncStatus('synced', now);
@@ -520,9 +594,9 @@ function loadSessions() {
   const raw = localStorage.getItem('poker_sessions_v2');
   return raw ? JSON.parse(raw) : [];
 }
-function saveSessions(s) { localStorage.setItem('poker_sessions_v2', JSON.stringify(s)); scheduleDriveSync(); }
+function saveSessions(s) { localStorage.setItem('poker_sessions_v2', JSON.stringify(s)); localStorage.setItem('localUpdatedAt', new Date().toISOString()); scheduleDriveSync(); }
 function loadDettes() { return JSON.parse(localStorage.getItem('poker_dettes') || '[]'); }
-function saveDettes(d) { localStorage.setItem('poker_dettes', JSON.stringify(d)); scheduleDriveSync(); }
+function saveDettes(d) { localStorage.setItem('poker_dettes', JSON.stringify(d)); localStorage.setItem('localUpdatedAt', new Date().toISOString()); scheduleDriveSync(); }
 
 let sessions = loadSessions();
 let dettes = loadDettes();
@@ -542,7 +616,10 @@ function goPage(p) {
   if (p==='sessions') renderSessions();
   if (p==='stats') renderStats();
   if (p==='dettes') renderDettes();
+  if (p==='timer') renderTimer();
   if (p==='params') renderParams();
+  // pause timer if leaving timer page
+  if (p!=='timer' && timerRunning) timerToggle();
 }
 function openStats() { goPage('stats'); }
 
@@ -628,13 +705,13 @@ function renderBars(id, data) {
 // ═══════════════════════════════════════════════════════
 // SESSIONS
 // ═══════════════════════════════════════════════════════
-let sessionsViewCompact = false;
+// 0=detail, 1=compact, 2=heatmap
+let sessionsView = 0;
+const VIEW_LABELS = ['Compact', 'Heatmap', 'Détaillé'];
 
 function toggleSessionsView() {
-  sessionsViewCompact = !sessionsViewCompact;
-  document.getElementById('view-label').textContent = sessionsViewCompact ? 'Détaillé' : 'Compact';
-  document.getElementById('icon-compact').style.display = sessionsViewCompact ? 'block' : 'none';
-  document.getElementById('icon-detail').style.display = sessionsViewCompact ? 'none' : 'block';
+  sessionsView = (sessionsView + 1) % 3;
+  document.getElementById('view-label').textContent = VIEW_LABELS[sessionsView];
   renderSessions();
 }
 
@@ -649,12 +726,43 @@ function sessionCompactHtml(s) {
   </div>`;
 }
 
+function sessionHeatmapHtml() {
+  if (!sessions.length) return '<div class="empty">Aucune partie</div>';
+  // Group by month
+  const byMonth = {};
+  sessions.forEach(s => {
+    const key = s.date.slice(0,7);
+    if (!byMonth[key]) byMonth[key] = [];
+    byMonth[key].push(s);
+  });
+  const months = Object.keys(byMonth).sort();
+  const monthNames = ['Jan','Fév','Mar','Avr','Mai','Juin','Jul','Aoû','Sep','Oct','Nov','Déc'];
+  return '<div style="padding:4px 16px 16px">' + months.map(m => {
+    const [y, mo] = m.split('-');
+    const label = monthNames[parseInt(mo)-1] + ' ' + y;
+    const cells = byMonth[m].map(s => {
+      const cls = s.place==='winner'?'win':s.place==='second'?'second':'lose';
+      const tip = `${fmtDate(s.date)} · ${badgeHtml(s.place).replace(/<[^>]+>/g,'')} · ${fmtGain(s.gain)}`;
+      return `<div class="heatmap-cell ${cls}" title="${tip}" onclick="openSessionForm(${s.id})"></div>`;
+    }).join('');
+    return `<div class="heatmap-month"><div class="heatmap-month-label">${label} <span style="color:var(--text3)">(${byMonth[m].length})</span></div><div class="heatmap-grid">${cells}</div></div>`;
+  }).join('') + '</div>';
+}
+
 function renderSessions() {
   const sorted = sessions.slice().reverse();
   document.getElementById('sessions-count').textContent = sorted.length+' parties';
-  document.getElementById('all-sessions').innerHTML = sorted.length
-    ? (sessionsViewCompact ? sorted.map(sessionCompactHtml).join('') : sorted.map(sessionItemHtml).join(''))
-    : '<div class="empty">Aucune partie</div>';
+  if (!sorted.length) {
+    document.getElementById('all-sessions').innerHTML = '<div class="empty">Aucune partie</div>';
+    return;
+  }
+  if (sessionsView === 0) {
+    document.getElementById('all-sessions').innerHTML = sorted.map(sessionItemHtml).join('');
+  } else if (sessionsView === 1) {
+    document.getElementById('all-sessions').innerHTML = sorted.map(sessionCompactHtml).join('');
+  } else {
+    document.getElementById('all-sessions').innerHTML = sessionHeatmapHtml();
+  }
 }
 
 // ═══════════════════════════════════════════════════════
@@ -1002,6 +1110,110 @@ function resetAll(){
   renderParams();
 }
 
+// ═══════════════════════════════════════════════════════
+// TIMER
+// ═══════════════════════════════════════════════════════
+let timerDuration = 12 * 60; // seconds
+let timerRemaining = 12 * 60;
+let timerRunning = false;
+let timerInterval = null;
+let timerLevel = 1;
+let timerHistory = [];
+let timerSelectedDuration = 12 * 60;
+
+function renderTimer() {
+  updateTimerDisplay();
+  renderTimerHistory();
+}
+
+function setDuration(minutes, btn) {
+  document.querySelectorAll('.blinde-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  timerSelectedDuration = minutes * 60;
+  timerDuration = minutes * 60;
+  timerRemaining = timerDuration;
+  timerRunning = false;
+  clearInterval(timerInterval);
+  document.getElementById('timer-start-btn').textContent = 'Démarrer';
+  updateTimerDisplay();
+}
+
+function timerToggle() {
+  if (timerRunning) {
+    clearInterval(timerInterval);
+    timerRunning = false;
+    document.getElementById('timer-start-btn').textContent = 'Reprendre';
+  } else {
+    timerRunning = true;
+    document.getElementById('timer-start-btn').textContent = 'Pause';
+    timerInterval = setInterval(() => {
+      timerRemaining--;
+      if (timerRemaining <= 0) {
+        // level done — record and auto-restart
+        timerHistory.unshift({ level: timerLevel, duration: timerDuration });
+        timerLevel++;
+        timerRemaining = timerSelectedDuration;
+        timerDuration = timerSelectedDuration;
+        // beep
+        try {
+          const ctx = new (window.AudioContext || window.webkitAudioContext)();
+          [0, 0.15, 0.3].forEach(t => {
+            const o = ctx.createOscillator(); const g = ctx.createGain();
+            o.connect(g); g.connect(ctx.destination);
+            o.frequency.value = 880; g.gain.setValueAtTime(0.3, ctx.currentTime + t);
+            g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.2);
+            o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.2);
+          });
+        } catch(e) {}
+        renderTimerHistory();
+        document.getElementById('timer-level').textContent = 'NIVEAU ' + timerLevel;
+      }
+      updateTimerDisplay();
+    }, 1000);
+  }
+}
+
+function timerReset() {
+  clearInterval(timerInterval);
+  timerRunning = false;
+  timerLevel = 1;
+  timerHistory = [];
+  timerRemaining = timerSelectedDuration;
+  timerDuration = timerSelectedDuration;
+  document.getElementById('timer-start-btn').textContent = 'Démarrer';
+  document.getElementById('timer-level').textContent = 'NIVEAU 1';
+  renderTimerHistory();
+  updateTimerDisplay();
+}
+
+function updateTimerDisplay() {
+  const el = document.getElementById('timer-display');
+  const arc = document.getElementById('timer-arc');
+  if (!el || !arc) return;
+  const m = Math.floor(timerRemaining / 60);
+  const s = timerRemaining % 60;
+  el.textContent = `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+  const pct = timerRemaining / timerDuration;
+  const circ = 2 * Math.PI * 108;
+  arc.style.strokeDashoffset = circ * (1 - pct);
+  // color: green > 50%, amber 20-50%, red < 20%
+  arc.style.stroke = pct > 0.5 ? 'var(--green)' : pct > 0.2 ? 'var(--amber)' : 'var(--red)';
+}
+
+function renderTimerHistory() {
+  const el = document.getElementById('timer-history');
+  if (!el) return;
+  el.innerHTML = timerHistory.length
+    ? timerHistory.map(h => {
+        const m = Math.floor(h.duration/60);
+        return `<div style="background:var(--bg3);border:1px solid var(--border);border-radius:var(--radius-sm);padding:5px 10px;font-size:11px;font-family:var(--mono);color:var(--text2)">Niv.${h.level} <span style="color:var(--green)">${m}min</span></div>`;
+      }).join('')
+    : '<div style="font-size:12px;color:var(--text3);font-family:var(--mono)">Aucun niveau complété</div>';
+}
+
+// ═══════════════════════════════════════════════════════
+// DRIVE TIMESTAMP (always-wins strategy)
+// ═══════════════════════════════════════════════════════
 // ═══════════════════════════════════════════════════════
 // DRAWER
 // ═══════════════════════════════════════════════════════
