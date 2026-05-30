@@ -169,6 +169,17 @@ nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width
         <div><h1>🃏 Poker</h1><div class="sub" id="home-date"></div></div>
         <div style="display:flex;align-items:center;gap:8px">
           <div id="sync-status"><span class="sync-dot"></span><span id="sync-label">–</span></div>
+          <button id="drive-warning-btn" onclick="goPage('params')" style="display:none;background:none;border:none;cursor:pointer;padding:2px;position:relative" title="Non connecté à Drive">
+            <svg width="22" height="19" viewBox="0 0 87.3 78" fill="none" style="opacity:.5">
+              <path d="M6.6 66.85l3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8H1.1c0 1.55.4 3.1 1.2 4.5z" fill="#0066da"/>
+              <path d="M43.65 25L29.9 1.2C28.55 2 27.4 3.1 26.6 4.5L1.2 48.55c-.8 1.4-1.2 2.95-1.2 4.5h27.5z" fill="#00ac47"/>
+              <path d="M73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5H59.8l5.85 11.45z" fill="#ea4335"/>
+              <path d="M43.65 25L57.4 1.2C56.05.4 54.5 0 52.9 0H34.4c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d"/>
+              <path d="M59.8 53.05H27.5L13.75 76.85c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc"/>
+              <path d="M73.4 26.5l-12.65-21.9c-.8-1.4-1.95-2.5-3.3-3.3L43.65 25l16.15 28.05H87.3c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00"/>
+            </svg>
+            <span style="position:absolute;top:-3px;right:-3px;width:10px;height:10px;border-radius:50%;background:var(--amber);border:2px solid var(--bg)"></span>
+          </button>
           <button onclick="openStats()" style="background:var(--bg3);border:1px solid var(--border2);color:var(--text2);border-radius:var(--radius-sm);padding:7px 12px;font-size:12px;font-family:var(--sans);cursor:pointer">Stats ↗</button>
         </div>
       </div>
@@ -325,11 +336,11 @@ nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width
       Stats
     </button>
     <button id="nav-dettes" onclick="goPage('dettes')">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M12 2a5 5 0 00-5 5v1H5a2 2 0 00-2 2v8a2 2 0 002 2h14a2 2 0 002-2V10a2 2 0 00-2-2h-2V7a5 5 0 00-5-5z"/><circle cx="12" cy="14" r="1.5" fill="currentColor" stroke="none"/></svg>
       Dettes
     </button>
     <button id="nav-timer" onclick="goPage('timer')">
-      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><polyline points="12 9 12 13 15 15"/><path d="M9 2h6M12 2v3"/></svg>
       Timer
     </button>
     <button id="nav-params" onclick="goPage('params')">
@@ -370,14 +381,12 @@ function isTokenValid() {
 function setSyncStatus(state, label) {
   const el = document.getElementById('sync-status');
   const lbl = document.getElementById('sync-label');
+  const warn = document.getElementById('drive-warning-btn');
   if (!el) return;
-  el.className = 'sync-status ' + state;
-  el.id = 'sync-status';
   el.className = state === 'syncing' ? 'syncing' : state === 'synced' ? 'synced' : state === 'error' ? 'error' : '';
-  el.style.cssText = '';
-  // reapply base styles via class
   el.setAttribute('id','sync-status');
   if (lbl) lbl.textContent = label;
+  if (warn) warn.style.display = (state === 'synced' || state === 'syncing') ? 'none' : 'block';
 }
 
 function driveSignIn() {
@@ -658,11 +667,14 @@ function renderHome() {
   const total = sessions.reduce((a,s)=>a+s.gain,0);
   const wins = sessions.filter(s=>s.place==='winner').length;
   const wr = sessions.length ? Math.round(wins/sessions.length*100) : 0;
-  const best = sessions.length ? Math.max(...sessions.map(s=>s.gain)) : 0;
+  const dayTotals = {};
+  sessions.forEach(s=>{dayTotals[s.date]=(dayTotals[s.date]||0)+s.gain;});
+  const dayVals = Object.values(dayTotals);
+  const bestDay = dayVals.length ? Math.max(...dayVals) : 0;
   document.getElementById('home-stats').innerHTML = `
     <div class="stat-card"><div class="lbl">Gains totaux</div><div class="val ${gainClass(total)}">${fmtGain(total)}</div></div>
     <div class="stat-card"><div class="lbl">Win rate</div><div class="val ${wr>=40?'pos':wr>=25?'neu':'neg'}">${wr}%</div></div>
-    <div class="stat-card"><div class="lbl">Meilleure session</div><div class="val pos">${fmtGain(best)}</div></div>
+    <div class="stat-card"><div class="lbl">Meilleure soirée</div><div class="val pos">${fmtGain(bestDay)}</div></div>
     <div class="stat-card"><div class="lbl">Parties</div><div class="val neu">${sessions.length}</div></div>`;
   renderBars('bars-home', sessions.slice(-7));
   const last15 = sessions.slice().reverse().slice(0,15);
@@ -715,9 +727,41 @@ function toggleSessionsView() {
   renderSessions();
 }
 
+function showCompactTooltip(id, el) {
+  // remove any existing tooltip
+  const old = document.getElementById('ctt');
+  if (old) { old.remove(); if (old.dataset.sid == id) return; }
+  const s = sessions.find(x=>x.id===id);
+  if (!s) return;
+  const tip = document.createElement('div');
+  tip.id = 'ctt';
+  tip.dataset.sid = id;
+  const pot = (s.players + s.recaves_total) * 5;
+  tip.innerHTML = `<div style="font-weight:600;margin-bottom:4px">${fmtDate(s.date)}</div>
+    ${badgeHtml(s.place)}
+    <div style="margin-top:6px;color:var(--text2)">${s.players} joueurs · pot ${pot}€ · ${s.my_recaves} recave(s)</div>
+    ${s.who?`<div style="margin-top:4px;color:var(--text3);font-size:11px">${s.who}</div>`:''}
+    ${s.comment?`<div style="margin-top:4px;color:var(--text3);font-size:11px;font-style:italic">${s.comment}</div>`:''}
+    <div style="margin-top:8px;font-size:14px;font-weight:700;color:${s.gain>=0?'var(--green)':'var(--red)'}">${fmtGain(s.gain)}</div>
+    <div style="margin-top:6px;font-size:10px;color:var(--text3)">Passe en vue Détaillée pour modifier</div>`;
+  tip.style.cssText = 'position:fixed;background:var(--bg2);border:1px solid var(--border2);border-radius:var(--radius);padding:12px 14px;font-size:12px;font-family:var(--mono);z-index:300;max-width:240px;box-shadow:0 8px 24px rgba(0,0,0,.4)';
+  document.body.appendChild(tip);
+  const rect = el.getBoundingClientRect();
+  const tipW = 240, tipH = 160;
+  let left = rect.left + rect.width/2 - tipW/2;
+  let top = rect.top - tipH - 8;
+  if (left < 8) left = 8;
+  if (left + tipW > window.innerWidth - 8) left = window.innerWidth - tipW - 8;
+  if (top < 8) top = rect.bottom + 8;
+  tip.style.left = left + 'px';
+  tip.style.top = top + 'px';
+  // close on outside tap
+  setTimeout(()=>{ document.addEventListener('click', ()=>{ const t=document.getElementById('ctt'); if(t) t.remove(); }, {once:true}); }, 50);
+}
+
 function sessionCompactHtml(s) {
   const dot = s.place==='winner'?'var(--green)':s.place==='second'?'var(--amber)':'var(--red)';
-  return `<div class="session-compact" onclick="openSessionForm(${s.id})">
+  return `<div class="session-compact" onclick="showCompactTooltip(${s.id}, this)">
     <div style="width:7px;height:7px;border-radius:50%;background:${dot};flex-shrink:0"></div>
     <div class="sc-date">${fmtDate(s.date)}</div>
     <div style="flex:1;min-width:0">${badgeHtml(s.place)}</div>
@@ -743,7 +787,7 @@ function sessionHeatmapHtml() {
     const cells = byMonth[m].map(s => {
       const cls = s.place==='winner'?'win':s.place==='second'?'second':'lose';
       const tip = `${fmtDate(s.date)} · ${badgeHtml(s.place).replace(/<[^>]+>/g,'')} · ${fmtGain(s.gain)}`;
-      return `<div class="heatmap-cell ${cls}" title="${tip}" onclick="openSessionForm(${s.id})"></div>`;
+      return `<div class="heatmap-cell ${cls}" onclick="showCompactTooltip(${s.id}, this)"></div>`;
     }).join('');
     return `<div class="heatmap-month"><div class="heatmap-month-label">${label} <span style="color:var(--text3)">(${byMonth[m].length})</span></div><div class="heatmap-grid">${cells}</div></div>`;
   }).join('') + '</div>';
@@ -777,7 +821,14 @@ function renderStats() {
   const wr = Math.round(wins.length/sessions.length*100);
   const avg = Math.round(total/sessions.length);
   const gains = sessions.map(s=>s.gain);
-  const best = Math.max(...gains), worst = Math.min(...gains);
+  // best/worst = by day (sum of all parties that day)
+  const dayTotalsS = {};
+  sessions.forEach(s=>{dayTotalsS[s.date]=(dayTotalsS[s.date]||0)+s.gain;});
+  const dayValsS = Object.values(dayTotalsS);
+  const best = dayValsS.length ? Math.max(...dayValsS) : 0;
+  const worst = dayValsS.length ? Math.min(...dayValsS) : 0;
+  const bestDate = Object.keys(dayTotalsS).find(k=>dayTotalsS[k]===best)||'';
+  const worstDate = Object.keys(dayTotalsS).find(k=>dayTotalsS[k]===worst)||'';
   const avgWin = wins.length ? Math.round(wins.reduce((a,s)=>a+s.gain,0)/wins.length) : 0;
   const avgLoss = losses.length ? Math.round(losses.reduce((a,s)=>a+s.gain,0)/losses.length) : 0;
   let maxWS=0,cur=0;
@@ -816,8 +867,8 @@ function renderStats() {
       <h3>Résultats</h3>
       <div class="stat-row"><span class="slbl">Total gains/pertes</span><span class="sval ${gainClass(total)}">${fmtGain(total)}</span></div>
       <div class="stat-row"><span class="slbl">Gain moyen / partie</span><span class="sval ${gainClass(avg)}">${fmtGain(avg)}</span></div>
-      <div class="stat-row"><span class="slbl">Meilleure session</span><span class="sval pos">${fmtGain(best)}</span></div>
-      <div class="stat-row"><span class="slbl">Pire session</span><span class="sval neg">${fmtGain(worst)}</span></div>
+      <div class="stat-row"><span class="slbl">Meilleure soirée</span><span class="sval pos">${fmtGain(best)} <span style="font-size:10px;color:var(--text3)">${bestDate?fmtDate(bestDate):''}</span></span></div>
+      <div class="stat-row"><span class="slbl">Pire soirée</span><span class="sval neg">${fmtGain(worst)} <span style="font-size:10px;color:var(--text3)">${worstDate?fmtDate(worstDate):''}</span></span></div>
       <div class="stat-row"><span class="slbl">ROI total</span><span class="sval ${roi>=0?'pos':'neg'}">${roi>0?'+':''}${roi}%</span></div>
     </div>
     <div class="stats-section">
