@@ -200,6 +200,10 @@ nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width
       <div class="topbar">
         <div><h1>Mes parties</h1><div class="sub" id="sessions-count"></div></div>
         <div style="display:flex;align-items:center;gap:8px">
+          <button id="btn-sort" onclick="toggleSort()" style="background:var(--bg3);border:1px solid var(--border2);color:var(--text2);border-radius:var(--radius-sm);padding:7px 8px;font-size:13px;font-family:var(--mono);cursor:pointer;display:flex;align-items:center;gap:4px" title="Trier">
+            <svg id="sort-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M7 12h10M11 18h2"/></svg>
+            <span id="sort-label">↓</span>
+          </button>
           <button id="btn-view-toggle" onclick="toggleSessionsView()" style="background:var(--bg3);border:1px solid var(--border2);color:var(--text2);border-radius:var(--radius-sm);padding:7px 10px;font-size:13px;font-family:var(--sans);cursor:pointer;display:flex;align-items:center;gap:5px">
             <span id="view-label">Compact</span>
           </button>
@@ -720,6 +724,13 @@ function renderBars(id, data) {
 // 0=detail, 1=compact, 2=heatmap
 let sessionsView = 0;
 const VIEW_LABELS = ['Compact', 'Heatmap', 'Détaillé'];
+let sessionsNewestFirst = true;
+
+function toggleSort() {
+  sessionsNewestFirst = !sessionsNewestFirst;
+  document.getElementById('sort-label').textContent = sessionsNewestFirst ? '↓' : '↑';
+  renderSessions();
+}
 
 function toggleSessionsView() {
   sessionsView = (sessionsView + 1) % 3;
@@ -755,8 +766,14 @@ function showCompactTooltip(id, el) {
   if (top < 8) top = rect.bottom + 8;
   tip.style.left = left + 'px';
   tip.style.top = top + 'px';
-  // close on outside tap
-  setTimeout(()=>{ document.addEventListener('click', ()=>{ const t=document.getElementById('ctt'); if(t) t.remove(); }, {once:true}); }, 50);
+  // close on outside tap (use capture + check target)
+  const closeHandler = (e) => {
+    if (!tip.contains(e.target) && e.target !== el) {
+      tip.remove();
+      document.removeEventListener('click', closeHandler, true);
+    }
+  };
+  document.addEventListener('click', closeHandler, true);
 }
 
 function sessionCompactHtml(s) {
@@ -794,7 +811,7 @@ function sessionHeatmapHtml() {
 }
 
 function renderSessions() {
-  const sorted = sessions.slice().reverse();
+  const sorted = sessionsNewestFirst ? sessions.slice().reverse() : sessions.slice();
   document.getElementById('sessions-count').textContent = sorted.length+' parties';
   if (!sorted.length) {
     document.getElementById('all-sessions').innerHTML = '<div class="empty">Aucune partie</div>';
@@ -945,8 +962,16 @@ function renderParams() {
 // ═══════════════════════════════════════════════════════
 let currentPlace='loser';
 
+// last known player count for default
+function getLastPlayers() {
+  if (!sessions.length) return 6;
+  const last = sessions[sessions.length - 1];
+  return last.players || 6;
+}
+
 function openSessionForm(id) {
-  const s=id?sessions.find(x=>x.id===id):null;
+  const lastPlayers = getLastPlayers();
+  const s = id ? sessions.find(x=>x.id===id) : null;
   currentPlace=s?s.place:'loser';
   document.getElementById('drawer-title').textContent=s?'Modifier la partie':'Nouvelle partie';
   document.getElementById('drawer-body').innerHTML=`
@@ -954,9 +979,14 @@ function openSessionForm(id) {
       <label>Date</label>
       <input type="date" id="f-date" value="${s?s.date:today()}">
     </div>
-    <div class="form-2col">
-      <div class="form-row"><label>Mise (€)</label><input type="number" id="f-mise" value="5" min="1"></div>
-      <div class="form-row"><label>Nb joueurs</label><input type="number" id="f-players" value="${s?s.players:6}" min="2" max="20" oninput="updateCalc()"></div>
+    <div class="form-row"><label>Mise (€)</label><input type="number" id="f-mise" value="5" min="1"></div>
+    <div class="form-row">
+      <label>Nombre de joueurs</label>
+      <div class="slider-row">
+        <input type="range" id="f-players-range" min="2" max="12" value="${s?Math.min(s.players,12):lastPlayers}" oninput="syncSlider('f-players');updateCalc()">
+        <span class="slider-val" id="f-players-val">${s?Math.min(s.players,12):lastPlayers}</span>
+      </div>
+      <div class="slider-extra"><input type="number" id="f-players" value="${s?s.players:lastPlayers}" min="2" placeholder="Valeur exacte si >12" oninput="syncField('f-players');updateCalc()"></div>
     </div>
     <div class="form-row">
       <label>Recaves totales (tous joueurs)</label>
