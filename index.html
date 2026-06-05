@@ -1012,9 +1012,76 @@ function renderStats() {
       <h3>Investissement</h3>
       <div class="stat-row"><span class="slbl">Total caves payées</span><span class="sval neg">-${totalInvest} €</span></div>
       <div class="stat-row"><span class="slbl">Total récupéré</span><span class="sval pos">+${total+totalInvest} €</span></div>
-      <div class="stat-row"><span class="slbl">Mes recaves</span><span class="sval neu">${sessions.reduce((a,s)=>a+s.my_recaves,0)}</span></div>
+      <div class="stat-row"><span class="slbl">Mes recaves (total)</span><span class="sval neu">${sessions.reduce((a,s)=>a+s.my_recaves,0)}</span></div>
+      <div class="stat-row"><span class="slbl">Taux de recave</span><span class="sval neu">${(sessions.reduce((a,s)=>a+s.my_recaves,0)/sessions.length).toFixed(2)} / partie</span></div>
     </div>
+    ${renderAdvancedStats(wins, seconds, losses, ranked, dayTotalsS)}
     ${renderPlayerStats()}`;
+}
+
+function renderAdvancedStats(wins, seconds, losses, ranked, dayTotals) {
+  // ── Gain moyen par soirée ──────────────────────────────
+  const days = Object.keys(dayTotals);
+  const avgPerEvening = days.length ? Math.round(Object.values(dayTotals).reduce((a,v)=>a+v,0)/days.length) : 0;
+  // last 30 days
+  const now = new Date();
+  const monthAgo = new Date(now - 30*24*3600*1000).toISOString().slice(0,10);
+  const recentDays = Object.entries(dayTotals).filter(([d])=>d>=monthAgo);
+  const avgEveningMonth = recentDays.length ? Math.round(recentDays.reduce((a,[,v])=>a+v,0)/recentDays.length) : null;
+
+  // ── Performance par taille de table ───────────────────
+  const bySize = {};
+  sessions.forEach(s => {
+    const bucket = s.players <= 4 ? '2-4j' : s.players <= 6 ? '5-6j' : s.players <= 8 ? '7-8j' : '9j+';
+    if (!bySize[bucket]) bySize[bucket] = { games:0, wins:0, gain:0 };
+    bySize[bucket].games++;
+    if (s.place==='winner') bySize[bucket].wins++;
+    bySize[bucket].gain += s.gain;
+  });
+  const sizeRows = ['2-4j','5-6j','7-8j','9j+']
+    .filter(b => bySize[b] && bySize[b].games > 0)
+    .map(b => {
+      const d = bySize[b];
+      const wr = Math.round(d.wins/d.games*100);
+      const wc = wr>=35?'var(--green)':wr>=20?'var(--amber)':'var(--red)';
+      const avgG = Math.round(d.gain/d.games);
+      return '<div class="stat-row"><span class="slbl">' + b + ' <span style="color:var(--text3);font-size:10px">(' + d.games + ' parties)</span></span>'
+        + '<span class="sval" style="display:flex;gap:8px;align-items:center">'
+        + '<span style="color:' + wc + ';font-size:12px">WR ' + wr + '%</span>'
+        + '<span style="color:' + (avgG>=0?'var(--green)':'var(--red)') + '">' + (avgG>0?'+':'') + avgG + '€</span>'
+        + '</span></div>';
+    }).join('');
+
+  // ── Heads-up record ────────────────────────────────────
+  const huSessions = sessions.filter(s => s.players === 2);
+  const huWins = huSessions.filter(s => s.place==='winner').length;
+  const huStr = huSessions.length ? huWins + 'W / ' + (huSessions.length-huWins) + 'L' : '—';
+  const huWr = huSessions.length ? Math.round(huWins/huSessions.length*100) : null;
+
+  // ── Classement moyen ──────────────────────────────────
+  const withRank = ranked.filter(s => s.rank && s.rank > 0);
+  const avgRank = withRank.length ? (withRank.reduce((a,s)=>a+s.rank,0)/withRank.length).toFixed(1) : null;
+  const avgRankPct = withRank.length ? (withRank.reduce((a,s)=>a+(s.rank/s.players),0)/withRank.length*100).toFixed(0) : null;
+
+  return '<div class="stats-section"><h3>Soirées</h3>'
+    + '<div class="stat-row"><span class="slbl">Soirées jouées</span><span class="sval neu">' + days.length + '</span></div>'
+    + '<div class="stat-row"><span class="slbl">Gain moyen / soirée</span><span class="sval ' + (avgPerEvening>=0?'pos':'neg') + '">' + (avgPerEvening>0?'+':'') + avgPerEvening + ' €</span></div>'
+    + (avgEveningMonth !== null ? '<div class="stat-row"><span class="slbl">Gain moyen / soirée (30j)</span><span class="sval ' + (avgEveningMonth>=0?'pos':'neg') + '">' + (avgEveningMonth>0?'+':'') + avgEveningMonth + ' €</span></div>' : '')
+    + '</div>'
+    + '<div class="stats-section"><h3>Performance par table</h3>' + (sizeRows || '<div style="font-size:12px;color:var(--text3)">Pas assez de données</div>') + '</div>'
+    + '<div class="stats-section"><h3>Classement</h3>'
+    + (avgRank ? '<div class="stat-row"><span class="slbl">Classement moyen</span><span class="sval neu">#' + avgRank + ' <span style="font-size:10px;color:var(--text3)">top ' + avgRankPct + '%</span></span></div>' : '')
+    + '<div class="stat-row"><span class="slbl">Heads-up record</span><span class="sval ' + (huWr!==null?(huWr>=50?'pos':'neg'):'neu') + '">' + huStr + (huWr!==null?' <span style="font-size:10px;color:var(--text3)">(' + huWr + '%)</span>':'') + '</span></div>'
+    + '</div>';
+}
+
+let playerSortMode = 'games'; // 'games' | 'wr' | 'gain'
+const PLAYER_SORT_LABELS = { games: 'Parties', wr: 'Win rate', gain: 'Gain' };
+
+function cyclePlayerSort() {
+  const modes = ['games','wr','gain'];
+  playerSortMode = modes[(modes.indexOf(playerSortMode)+1) % modes.length];
+  renderStats();
 }
 
 function renderPlayerStats() {
@@ -1023,31 +1090,62 @@ function renderPlayerStats() {
   const pStats = {};
   sw.forEach(s => {
     s.who_list.forEach(name => {
-      if (!pStats[name]) pStats[name] = { games:0, wins:0, seconds:0 };
+      if (!pStats[name]) pStats[name] = { games:0, wins:0, seconds:0, gain:0 };
       pStats[name].games++;
       if (s.place === 'winner') pStats[name].wins++;
       if (s.place === 'second') pStats[name].seconds++;
+      pStats[name].gain += s.gain;
     });
   });
-  const sorted = Object.entries(pStats).sort((a,b) => b[1].games - a[1].games);
-  if (!sorted.length) return '';
-  const rows = sorted.map(([name, p]) => {
+  let entries = Object.entries(pStats);
+  if (playerSortMode === 'games') entries.sort((a,b) => b[1].games - a[1].games);
+  else if (playerSortMode === 'wr') entries.sort((a,b) => (b[1].wins/b[1].games) - (a[1].wins/a[1].games));
+  else entries.sort((a,b) => b[1].gain - a[1].gain);
+  if (!entries.length) return '';
+
+  // Joueur le plus souvent présent lors de tes wins / losses
+  const winSessions = sessions.filter(s=>s.place==='winner'&&s.who_list&&s.who_list.length);
+  const lossSessions = sessions.filter(s=>(s.place==='loser'||s.place==='unranked')&&s.who_list&&s.who_list.length);
+  const countPresence = (arr) => {
+    const c = {};
+    arr.forEach(s=>s.who_list.forEach(n=>{c[n]=(c[n]||0)+1;}));
+    return c;
+  };
+  const winPresence = countPresence(winSessions);
+  const lossPresence = countPresence(lossSessions);
+  const topWinPlayer = Object.entries(winPresence).sort((a,b)=>b[1]-a[1])[0];
+  const topLossPlayer = Object.entries(lossPresence).sort((a,b)=>b[1]-a[1])[0];
+
+  const rows = entries.map(([name, p]) => {
     const wr = Math.round(p.wins / p.games * 100);
     const wc = wr >= 35 ? 'var(--green)' : wr >= 20 ? 'var(--amber)' : 'var(--red)';
+    const avgG = Math.round(p.gain / p.games);
     return '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:6px">'
-      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">'
       + '<div style="font-size:14px;font-weight:600">' + name + '</div>'
       + '<div style="font-size:11px;color:var(--text3);font-family:var(--mono)">' + p.games + ' partie' + (p.games>1?'s':'') + '</div>'
       + '</div>'
-      + '<div style="display:flex;gap:12px;font-size:12px;font-family:var(--mono)">'
+      + '<div style="display:flex;gap:10px;font-size:12px;font-family:var(--mono);flex-wrap:wrap">'
       + '<span style="color:' + wc + '">WR ' + wr + '%</span>'
       + '<span style="color:var(--green)">' + p.wins + '🥇</span>'
       + '<span style="color:var(--amber)">' + p.seconds + '🥈</span>'
       + '<span style="color:var(--text3)">' + (p.games-p.wins-p.seconds) + '❌</span>'
+      + '<span style="color:' + (avgG>=0?'var(--green)':'var(--red)') + ';margin-left:auto">' + (avgG>0?'+':'') + avgG + '€/partie</span>'
       + '</div></div>';
   }).join('');
-  return '<div class="stats-section"><h3>Par joueur</h3>'
-    + '<div style="font-size:11px;color:var(--text3);font-family:var(--mono);margin-bottom:10px">Basé sur les parties où le joueur était présent</div>'
+
+  const anecdote = (topWinPlayer || topLossPlayer) ?
+    '<div style="background:var(--bg3);border-radius:var(--radius-sm);padding:10px 12px;margin-bottom:12px;font-size:12px;color:var(--text2);line-height:1.6">'
+    + (topWinPlayer ? '🟢 <strong>' + topWinPlayer[0] + '</strong> était présent·e dans ' + topWinPlayer[1] + ' de tes victoires<br>' : '')
+    + (topLossPlayer ? '🔴 <strong>' + topLossPlayer[0] + '</strong> était présent·e dans ' + topLossPlayer[1] + ' de tes défaites' : '')
+    + '</div>' : '';
+
+  return '<div class="stats-section">'
+    + '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">'
+    + '<h3 style="margin:0">Par joueur</h3>'
+    + '<button onclick="cyclePlayerSort()" style="background:var(--bg3);border:1px solid var(--border2);color:var(--text2);border-radius:var(--radius-sm);padding:4px 10px;font-size:11px;font-family:var(--mono);cursor:pointer">Tri : ' + PLAYER_SORT_LABELS[playerSortMode] + '</button>'
+    + '</div>'
+    + anecdote
     + rows + '</div>';
 }
 
@@ -1317,9 +1415,12 @@ let selectedPlayers = [];
 
 function buildPlayerChips(whoList) {
   selectedPlayers = whoList ? [...whoList] : [];
+  // count frequency from sessions
+  const freq = {};
+  sessions.forEach(s => { if (s.who_list) s.who_list.forEach(n => { freq[n]=(freq[n]||0)+1; }); });
+  const sorted = [...players].sort((a,b) => (freq[b.name]||0) - (freq[a.name]||0));
   let html = '';
-  // saved players list chips
-  players.forEach(p => {
+  sorted.forEach(p => {
     const sel = selectedPlayers.includes(p.name);
     html += `<button class="player-chip ${sel?'selected':''}" onclick="togglePlayer('${p.name.replace(/'/g,"\'")}',this)">${p.name}</button>`;
   });
