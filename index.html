@@ -132,6 +132,22 @@ nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width
 .heatmap-cell.empty{background:var(--bg3)}
 .heatmap-tooltip{position:fixed;background:var(--bg2);border:1px solid var(--border2);border-radius:var(--radius-sm);padding:7px 10px;font-size:12px;font-family:var(--mono);pointer-events:none;z-index:1000;white-space:nowrap;transform:translate(-50%,-110%)}
 
+/* PLAYER PICKER */
+.player-picker{background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius-sm);padding:10px 12px}
+.player-chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;min-height:28px}
+.player-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600;font-family:var(--mono);cursor:pointer;border:1.5px solid var(--border2);background:none;color:var(--text2);transition:all .15s}
+.player-chip.selected{background:var(--green-dim);border-color:var(--green);color:var(--green)}
+.player-chip-add{color:var(--text3);border-style:dashed}
+.player-chip-add:active{border-color:var(--green);color:var(--green)}
+.rank-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rank-btn{width:38px;height:38px;border-radius:var(--radius-sm);border:1.5px solid var(--border2);background:none;color:var(--text2);font-family:var(--mono);font-size:13px;font-weight:700;cursor:pointer;transition:all .15s;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:1px}
+.rank-btn .rk-emoji{font-size:14px;line-height:1}
+.rank-btn .rk-num{font-size:10px;line-height:1}
+.rank-btn.active-1{background:var(--green-dim);border-color:var(--green);color:var(--green)}
+.rank-btn.active-2{background:var(--amber-dim);border-color:var(--amber);color:var(--amber)}
+.rank-btn.active-3{background:rgba(176,196,222,.15);border-color:#b0c4de;color:#b0c4de}
+.rank-btn.active-other{background:var(--red-dim);border-color:var(--red);color:var(--red)}
+
 /* SYNC STATUS PILL */
 #sync-status{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-family:var(--mono);padding:4px 10px;border-radius:20px;border:1px solid var(--border2);background:var(--bg3);color:var(--text2);transition:all .3s}
 #sync-status.syncing{border-color:var(--amber);color:var(--amber)}
@@ -294,6 +310,17 @@ nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width
           <div id="prize-rules-feedback" style="margin-top:8px;font-size:12px;font-family:var(--mono);min-height:16px"></div>
         </div>
 
+        <!-- JOUEURS -->
+        <div class="params-section-title" style="margin-top:20px">Joueurs enregistrés</div>
+        <div class="card" style="margin-bottom:10px">
+          <div style="font-size:12px;color:var(--text2);margin-bottom:12px;line-height:1.6">Modifie ou supprime les joueurs de ta liste.</div>
+          <div id="players-editor"></div>
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <input type="text" id="new-player-params" placeholder="Nouveau joueur…" style="flex:1;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius-sm);color:var(--text);font-size:14px;font-family:var(--sans);padding:9px 12px;outline:none" onkeydown="if(event.key==='Enter'){addPlayerFromParams();event.preventDefault()}">
+            <button onclick="addPlayerFromParams()" style="background:var(--green);color:#000;border:none;border-radius:var(--radius-sm);padding:9px 16px;font-size:16px;font-weight:700;cursor:pointer">+</button>
+          </div>
+        </div>
+
         <!-- CSV -->
         <div class="params-section-title" style="margin-top:20px">Sauvegarde manuelle</div>
         <div class="card" style="margin-bottom:10px">
@@ -433,7 +460,7 @@ function driveSignOut() {
 async function driveSave() {
   if (!isTokenValid()) { setSyncStatus('error','Non connecté'); return; }
   setSyncStatus('syncing','Synchro…');
-  const payload = JSON.stringify({ sessions, dettes, prizeRules, savedAt: new Date().toISOString(), localUpdatedAt: localStorage.getItem('localUpdatedAt') || new Date().toISOString() });
+  const payload = JSON.stringify({ sessions, dettes, prizeRules, players, savedAt: new Date().toISOString(), localUpdatedAt: localStorage.getItem('localUpdatedAt') || new Date().toISOString() });
   try {
     if (!driveFileId) {
       // search for existing file first
@@ -529,6 +556,13 @@ async function driveLoad() {
     if (data.prizeRules) {
       prizeRules = data.prizeRules;
       savePrizeRules(prizeRules);
+    }
+    if (data.players) {
+      // merge: keep names not already in drive list
+      const driveNames = new Set(data.players.map(p=>p.name.toLowerCase()));
+      const localOnly = players.filter(p=>!driveNames.has(p.name.toLowerCase()));
+      players = [...data.players, ...localOnly];
+      savePlayers(players);
     }
     // Push merged result back to Drive
     localStorage.setItem('localUpdatedAt', new Date().toISOString());
@@ -650,8 +684,12 @@ function saveSessions(s) { localStorage.setItem('poker_sessions_v2', JSON.string
 function loadDettes() { return JSON.parse(localStorage.getItem('poker_dettes') || '[]'); }
 function saveDettes(d) { localStorage.setItem('poker_dettes', JSON.stringify(d)); localStorage.setItem('localUpdatedAt', new Date().toISOString()); scheduleDriveSync(); }
 
+function loadPlayers() { return JSON.parse(localStorage.getItem('poker_players') || '[]'); }
+function savePlayers(p) { localStorage.setItem('poker_players', JSON.stringify(p)); scheduleDriveSync(); }
+
 let sessions = loadSessions();
 let dettes = loadDettes();
+let players = loadPlayers();
 let currentPage = 'home';
 
 // ═══════════════════════════════════════════════════════
@@ -682,10 +720,11 @@ function fmtGain(g) { return (g>0?'+':'')+g+' €'; }
 function gainClass(g) { return g>0?'pos':g<0?'neg':'neu'; }
 function fmtDate(d) { const [y,m,day]=d.split('-'); return `${day}/${m}/${y.slice(2)}`; }
 function today() { return new Date().toISOString().slice(0,10); }
-function badgeHtml(place) {
-  if (place==='winner') return '<span class="badge win">Winner</span>';
-  if (place==='second') return '<span class="badge second">2ème</span>';
-  return '<span class="badge lose">Loser</span>';
+function badgeHtml(place, rank, players) {
+  const rankStr = rank ? ` ${rankEmoji(rank)} #${rank}${players?'/'+players:''}` : '';
+  if (place==='winner') return `<span class="badge win">Winner${rankStr}</span>`;
+  if (place==='second') return `<span class="badge second">2ème${rankStr}</span>`;
+  return `<span class="badge lose">Loser${rankStr}</span>`;
 }
 function sessionItemHtml(s) {
   return `<div class="session-item">
@@ -694,7 +733,7 @@ function sessionItemHtml(s) {
       <div class="si-middle">
         ${s.who?`<div class="si-who">${s.who}</div>`:''}
         ${s.comment?`<div class="si-comment">${s.comment}</div>`:''}
-        <div style="margin-top:4px">${badgeHtml(s.place)}</div>
+        <div style="margin-top:4px">${badgeHtml(s.place, s.rank, s.players)}</div>
       </div>
       <div class="si-right"><div class="si-gain ${gainClass(s.gain)}">${fmtGain(s.gain)}</div></div>
     </div>
@@ -788,7 +827,7 @@ function showCompactTooltip(id, el) {
   tip.dataset.sid = id;
   const pot = (s.players + s.recaves_total) * 5;
   tip.innerHTML = `<div style="font-weight:600;margin-bottom:4px">${fmtDate(s.date)}</div>
-    ${badgeHtml(s.place)}
+    ${badgeHtml(s.place, s.rank, s.players)}
     <div style="margin-top:6px;color:var(--text2)">${s.players} joueurs · pot ${pot}€ · ${s.my_recaves} recave(s)</div>
     ${s.who?`<div style="margin-top:4px;color:var(--text3);font-size:11px">${s.who}</div>`:''}
     ${s.comment?`<div style="margin-top:4px;color:var(--text3);font-size:11px;font-style:italic">${s.comment}</div>`:''}
@@ -820,7 +859,7 @@ function sessionCompactHtml(s) {
   return `<div class="session-compact" onclick="showCompactTooltip(${s.id}, this)">
     <div style="width:7px;height:7px;border-radius:50%;background:${dot};flex-shrink:0"></div>
     <div class="sc-date">${fmtDate(s.date)}</div>
-    <div style="flex:1;min-width:0">${badgeHtml(s.place)}</div>
+    <div style="flex:1;min-width:0">${badgeHtml(s.place, s.rank, s.players)}</div>
     <div class="sc-players">${s.players}j</div>
     <div class="sc-gain ${gainClass(s.gain)}">${fmtGain(s.gain)}</div>
   </div>`;
@@ -844,7 +883,7 @@ function sessionHeatmapHtml() {
     byMonth[m].sort((a,b) => a.date.localeCompare(b.date));
     const cells = byMonth[m].map(s => {
       const cls = s.place==='winner'?'win':s.place==='second'?'second':'lose';
-      const tip = `${fmtDate(s.date)} · ${badgeHtml(s.place).replace(/<[^>]+>/g,'')} · ${fmtGain(s.gain)}`;
+      const tip = `${fmtDate(s.date)} · ${badgeHtml(s.place, s.rank, s.players).replace(/<[^>]+>/g,'')} · ${fmtGain(s.gain)}`;
       return `<div class="heatmap-cell ${cls}" onclick="showCompactTooltip(${s.id}, this)"></div>`;
     }).join('');
     return `<div class="heatmap-month"><div class="heatmap-month-label">${label} <span style="color:var(--text3)">(${byMonth[m].length})</span></div><div class="heatmap-grid">${cells}</div></div>`;
@@ -959,7 +998,42 @@ function renderStats() {
       <div class="stat-row"><span class="slbl">Total caves payées</span><span class="sval neg">-${totalInvest} €</span></div>
       <div class="stat-row"><span class="slbl">Total récupéré</span><span class="sval pos">+${total+totalInvest} €</span></div>
       <div class="stat-row"><span class="slbl">Mes recaves</span><span class="sval neu">${sessions.reduce((a,s)=>a+s.my_recaves,0)}</span></div>
-    </div>`;
+    </div>
+    ${renderPlayerStats()}`;
+}
+
+function renderPlayerStats() {
+  const sw = sessions.filter(s => s.who_list && s.who_list.length > 0);
+  if (!sw.length) return '';
+  const pStats = {};
+  sw.forEach(s => {
+    s.who_list.forEach(name => {
+      if (!pStats[name]) pStats[name] = { games:0, wins:0, seconds:0 };
+      pStats[name].games++;
+      if (s.place === 'winner') pStats[name].wins++;
+      if (s.place === 'second') pStats[name].seconds++;
+    });
+  });
+  const sorted = Object.entries(pStats).sort((a,b) => b[1].games - a[1].games);
+  if (!sorted.length) return '';
+  const rows = sorted.map(([name, p]) => {
+    const wr = Math.round(p.wins / p.games * 100);
+    const wc = wr >= 35 ? 'var(--green)' : wr >= 20 ? 'var(--amber)' : 'var(--red)';
+    return '<div style="background:var(--bg2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 14px;margin-bottom:6px">'
+      + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">'
+      + '<div style="font-size:14px;font-weight:600">' + name + '</div>'
+      + '<div style="font-size:11px;color:var(--text3);font-family:var(--mono)">' + p.games + ' partie' + (p.games>1?'s':'') + '</div>'
+      + '</div>'
+      + '<div style="display:flex;gap:12px;font-size:12px;font-family:var(--mono)">'
+      + '<span style="color:' + wc + '">WR ' + wr + '%</span>'
+      + '<span style="color:var(--green)">' + p.wins + '🥇</span>'
+      + '<span style="color:var(--amber)">' + p.seconds + '🥈</span>'
+      + '<span style="color:var(--text3)">' + (p.games-p.wins-p.seconds) + '❌</span>'
+      + '</div></div>';
+  }).join('');
+  return '<div class="stats-section"><h3>Par joueur</h3>'
+    + '<div style="font-size:11px;color:var(--text3);font-family:var(--mono);margin-bottom:10px">Basé sur les parties où le joueur était présent</div>'
+    + rows + '</div>';
 }
 
 // ═══════════════════════════════════════════════════════
@@ -995,8 +1069,53 @@ function renderDettes() {
 function renderParams() {
   renderDriveSection();
   renderPrizeRulesEditor();
+  renderPlayersEditor();
   const el=document.getElementById('params-info');
   if(el) el.textContent=sessions.length+' parties · '+dettes.length+' dettes';
+}
+
+function renderPlayersEditor() {
+  const el = document.getElementById('players-editor');
+  if (!el) return;
+  if (!players.length) {
+    el.innerHTML = '<div style="font-size:12px;color:var(--text3);font-family:var(--mono)">Aucun joueur enregistré</div>';
+    return;
+  }
+  el.innerHTML = players.map((p,i) => `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
+      <input type="text" value="${p.name}" id="p-name-${i}"
+        style="flex:1;background:var(--bg3);border:1px solid var(--border2);border-radius:var(--radius-sm);color:var(--text);font-size:14px;font-family:var(--sans);padding:8px 10px;outline:none"
+        onkeydown="if(event.key==='Enter'){renamePlayer(${i});event.preventDefault()}">
+      <button onclick="renamePlayer(${i})" style="background:var(--bg3);border:1px solid var(--border2);color:var(--green);border-radius:var(--radius-sm);padding:8px 10px;font-size:12px;font-family:var(--sans);cursor:pointer">✓</button>
+      <button onclick="deletePlayer(${i})" style="background:none;border:1px solid rgba(255,79,106,.3);color:var(--red);border-radius:var(--radius-sm);padding:8px 10px;font-size:13px;cursor:pointer">✕</button>
+    </div>`).join('');
+}
+
+function renamePlayer(i) {
+  const input = document.getElementById('p-name-' + i);
+  if (!input) return;
+  const newName = input.value.trim();
+  if (!newName) return;
+  players[i].name = newName;
+  savePlayers(players);
+  renderPlayersEditor();
+}
+
+function deletePlayer(i) {
+  players.splice(i, 1);
+  savePlayers(players);
+  renderPlayersEditor();
+}
+
+function addPlayerFromParams() {
+  const input = document.getElementById('new-player-params');
+  const name = input.value.trim();
+  if (!name) return;
+  if (players.find(p => p.name.toLowerCase() === name.toLowerCase())) return;
+  players.push({ name, id: Date.now() });
+  savePlayers(players);
+  input.value = '';
+  renderPlayersEditor();
 }
 
 function renderPrizeRulesEditor() {
@@ -1060,8 +1179,10 @@ function getLastPlayers() {
 function openSessionForm(id) {
   const lastPlayers = getLastPlayers();
   const s = id ? sessions.find(x=>x.id===id) : null;
-  currentPlace=s?s.place:'loser';
-  document.getElementById('drawer-title').textContent=s?'Modifier la partie':'Nouvelle partie';
+  currentPlace = s ? s.place : 'loser';
+  currentRank = s ? (s.rank || null) : null;
+  selectedPlayers = s ? (s.who_list || []) : [];
+  document.getElementById('drawer-title').textContent = s ? 'Modifier la partie' : 'Nouvelle partie';
   document.getElementById('drawer-body').innerHTML=`
     <div class="form-row">
       <label>Date</label>
@@ -1093,12 +1214,8 @@ function openSessionForm(id) {
       <div class="slider-extra"><input type="number" id="f-myrecaves" value="${s?s.my_recaves:0}" min="0" placeholder="Valeur exacte si >3" oninput="syncField('f-myrecaves');updateCalc()"></div>
     </div>
     <div class="form-row">
-      <label>Résultat</label>
-      <div class="place-btns">
-        <button class="place-btn ${currentPlace==='winner'?'active-win':''}" onclick="setPlace('winner',this)">🥇 Winner</button>
-        <button class="place-btn ${currentPlace==='second'?'active-second':''}" onclick="setPlace('second',this)">🥈 2ème</button>
-        <button class="place-btn ${currentPlace==='loser'?'active-lose':''}" onclick="setPlace('loser',this)">❌ Loser</button>
-      </div>
+      <label>Mon classement</label>
+      <div class="rank-row" id="rank-row">${buildRankBtns(s?s.rank:null, s?s.players:lastPlayers)}</div>
     </div>
     <div class="form-row">
       <label>Prix du 2ème (€) <span id="f-prize2-note" style="color:var(--text3);font-weight:400;text-transform:none;font-size:10px">— selon règles</span></label>
@@ -1107,7 +1224,16 @@ function openSessionForm(id) {
         onfocus="this.dataset.auto='false'">
     </div>
     <div class="calc-box" id="calc-preview"></div>
-    <div class="form-row"><label>Joueurs présents</label><input type="text" id="f-who" value="${s?s.who:''}" placeholder="ex: Popo, Lou, Jerem..."></div>
+    <div class="form-row">
+      <label>Joueurs présents</label>
+      <div class="player-picker">
+        <div class="player-chips" id="player-chips">${buildPlayerChips(s?s.who_list:[])}</div>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input type="text" id="new-player-input" placeholder="Ajouter un joueur…" style="flex:1;background:var(--bg4);border:1px solid var(--border);border-radius:var(--radius-sm);color:var(--text);font-size:13px;font-family:var(--sans);padding:6px 10px;outline:none" onkeydown="if(event.key==='Enter'){addNewPlayer();event.preventDefault()}">
+          <button onclick="addNewPlayer()" style="background:var(--green);color:#000;border:none;border-radius:var(--radius-sm);padding:6px 12px;font-weight:700;font-size:16px;cursor:pointer;line-height:1">+</button>
+        </div>
+      </div>
+    </div>
     <div class="form-row"><label>Commentaire</label><textarea id="f-comment">${s?s.comment:''}</textarea></div>
     <button class="btn-save" onclick="saveSession(${id||'null'})">Enregistrer</button>
     ${id?`<button class="btn-delete" onclick="deleteSession(${id})">Supprimer cette partie</button>`:''}
@@ -1116,22 +1242,117 @@ function openSessionForm(id) {
   openDrawer();
 }
 
-function setPlace(p,btn) {
-  currentPlace=p;
-  document.querySelectorAll('.place-btn').forEach(b=>b.className='place-btn');
-  btn.classList.add(p==='winner'?'active-win':p==='second'?'active-second':'active-lose');
+// ── RANK ────────────────────────────────────────────────
+let currentRank = null; // 1-based position
+
+function rankToPlace(rank, players) {
+  if (rank === 1) return 'winner';
+  if (rank === 2) return 'second';
+  return 'loser';
+}
+
+function rankEmoji(rank) {
+  if (rank === 1) return '🥇';
+  if (rank === 2) return '🥈';
+  if (rank === 3) return '🥉';
+  return `#${rank}`;
+}
+
+function rankActiveClass(rank) {
+  if (rank === 1) return 'active-1';
+  if (rank === 2) return 'active-2';
+  if (rank === 3) return 'active-3';
+  return 'active-other';
+}
+
+function buildRankBtns(savedRank, numPlayers) {
+  const n = Math.min(parseInt(numPlayers)||6, 12);
+  let html = '';
+  for (let i = 1; i <= n; i++) {
+    const active = (savedRank === i || (!savedRank && currentRank === i));
+    const cls = active ? rankActiveClass(i) : '';
+    html += `<button class="rank-btn ${cls}" onclick="selectRank(${i})">${i<=3?`<span class='rk-emoji'>${rankEmoji(i)}</span>`:`<span class='rk-num'>#${i}</span>`}</button>`;
+  }
+  return html;
+}
+
+function selectRank(r) {
+  currentRank = r;
+  const players = parseInt(document.getElementById('f-players').value)||6;
+  currentPlace = rankToPlace(r, players);
+  // re-render rank row
+  const rr = document.getElementById('rank-row');
+  if (rr) rr.innerHTML = buildRankBtns(r, players);
   updateCalc();
+}
+
+function rebuildRankRow() {
+  const rr = document.getElementById('rank-row');
+  if (!rr) return;
+  const players = parseInt(document.getElementById('f-players').value)||6;
+  rr.innerHTML = buildRankBtns(currentRank, players);
+}
+
+// ── PLAYER CHIPS ────────────────────────────────────────
+let selectedPlayers = [];
+
+function buildPlayerChips(whoList) {
+  selectedPlayers = whoList ? [...whoList] : [];
+  let html = '';
+  // saved players list chips
+  players.forEach(p => {
+    const sel = selectedPlayers.includes(p.name);
+    html += `<button class="player-chip ${sel?'selected':''}" onclick="togglePlayer('${p.name.replace(/'/g,"\'")}',this)">${p.name}</button>`;
+  });
+  return html;
+}
+
+function togglePlayer(name, btn) {
+  if (selectedPlayers.includes(name)) {
+    selectedPlayers = selectedPlayers.filter(n=>n!==name);
+    btn.classList.remove('selected');
+  } else {
+    selectedPlayers.push(name);
+    btn.classList.add('selected');
+  }
+}
+
+function addNewPlayer() {
+  const input = document.getElementById('new-player-input');
+  const name = input.value.trim();
+  if (!name) return;
+  // add to global players list if not already there
+  if (!players.find(p=>p.name.toLowerCase()===name.toLowerCase())) {
+    players.push({ name, id: Date.now() });
+    savePlayers(players);
+  }
+  // select it
+  if (!selectedPlayers.includes(name)) {
+    selectedPlayers.push(name);
+  }
+  input.value = '';
+  // rebuild chips
+  const chips = document.getElementById('player-chips');
+  if (chips) chips.innerHTML = buildPlayerChips(selectedPlayers);
+  // re-select correctly
+  selectedPlayers.forEach(n => {
+    chips.querySelectorAll('.player-chip').forEach(btn=>{
+      if(btn.textContent===n) btn.classList.add('selected');
+    });
+  });
 }
 
 function syncSlider(id) {
   const v=parseInt(document.getElementById(id+'-range').value);
   document.getElementById(id+'-val').textContent=v;
   document.getElementById(id).value=v;
+  if(id==='f-players') rebuildRankRow();
 }
 function syncField(id) {
   const v=parseInt(document.getElementById(id).value)||0;
   document.getElementById(id+'-range').value=Math.min(v,parseInt(document.getElementById(id+'-range').max));
   document.getElementById(id+'-val').textContent=Math.min(v,parseInt(document.getElementById(id+'-range').max));
+  if(id==='f-players') rebuildRankRow();
 }
 
 function getFormPrize2() {
@@ -1144,6 +1365,7 @@ function getFormPrize2() {
 function updateCalc() {
   const mise=parseInt(document.getElementById('f-mise').value)||5;
   const players=parseInt(document.getElementById('f-players').value)||6;
+  rebuildRankRow();
   const recaves=parseInt(document.getElementById('f-recaves').value)||0;
   const myRec=parseInt(document.getElementById('f-myrecaves').value)||0;
   const pot=(players+recaves)*mise;
@@ -1178,7 +1400,11 @@ function saveSession(id) {
   if(currentPlace==='winner') gain=pot-prize2Override-myInvest;
   else if(currentPlace==='second') gain=prize2Override-myInvest;
   else gain=-myInvest;
-  const s={id:id||Date.now(),date:document.getElementById('f-date').value,players,recaves_total,my_recaves,place:currentPlace,who:document.getElementById('f-who').value.trim(),comment:document.getElementById('f-comment').value.trim(),gain};
+  const rank = currentRank;
+  const place = rank ? rankToPlace(rank, players) : currentPlace;
+  const who_list = selectedPlayers.slice();
+  const who = who_list.join(', ');
+  const s={id:id||Date.now(),date:document.getElementById('f-date').value,players,recaves_total,my_recaves,place,rank,who,who_list,comment:document.getElementById('f-comment').value.trim(),gain};
   if(id){sessions=sessions.map(x=>x.id===id?s:x);}else{sessions.push(s);}
   saveSessions(sessions);
   closeDrawer();
