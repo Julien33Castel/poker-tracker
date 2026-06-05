@@ -673,7 +673,7 @@ function calcGain(players, recaves_total, my_recaves, place) {
   const my_invest = MISE + my_recaves * MISE;
   if (place === 'winner') return pot - prize2 - my_invest;
   if (place === 'second') return prize2 - my_invest;
-  return -my_invest;
+  return -my_invest; // loser or unranked
 }
 
 function loadSessions() {
@@ -721,19 +721,28 @@ function gainClass(g) { return g>0?'pos':g<0?'neg':'neu'; }
 function fmtDate(d) { const [y,m,day]=d.split('-'); return `${day}/${m}/${y.slice(2)}`; }
 function today() { return new Date().toISOString().slice(0,10); }
 function badgeHtml(place, rank, players) {
-  const rankStr = rank ? ` ${rankEmoji(rank)} #${rank}${players?'/'+players:''}` : '';
-  if (place==='winner') return `<span class="badge win">Winner${rankStr}</span>`;
-  if (place==='second') return `<span class="badge second">2ème${rankStr}</span>`;
-  return `<span class="badge lose">Loser${rankStr}</span>`;
+  const rankStr = (rank && rank <= 2) ? ` #${rank}${players?'/'+players:''}` : (rank && rank > 2 ? ` #${rank}${players?'/'+players:''}` : '');
+  if (place==='winner') return `<span class="badge win">🥇 Winner${players?' /'+players:''}</span>`;
+  if (place==='second') return `<span class="badge second">🥈 2ème${players?' /'+players:''}</span>`;
+  if (place==='unranked') return `<span class="badge lose" style="opacity:.6">Loser —</span>`;
+  return `<span class="badge lose">${rank && rank > 2 ? '#'+rank+(players?'/'+players:'') : 'Loser'}</span>`;
 }
 function sessionItemHtml(s) {
+  const pot = (s.players + s.recaves_total) * 5;
+  const metaItems = [
+    s.players ? `${s.players}j` : null,
+    s.recaves_total ? `${s.recaves_total} recave${s.recaves_total>1?'s':''}` : null,
+    pot ? `pot ${pot}€` : null,
+    s.my_recaves ? `mes recaves: ${s.my_recaves}` : null,
+  ].filter(Boolean);
   return `<div class="session-item">
     <div class="si-top">
       <div class="si-date">${fmtDate(s.date)}</div>
       <div class="si-middle">
         ${s.who?`<div class="si-who">${s.who}</div>`:''}
-        ${s.comment?`<div class="si-comment">${s.comment}</div>`:''}
-        <div style="margin-top:4px">${badgeHtml(s.place, s.rank, s.players)}</div>
+        <div style="margin-top:3px">${badgeHtml(s.place, s.rank, s.players)}</div>
+        <div style="margin-top:4px;font-size:11px;color:var(--text3);font-family:var(--mono)">${metaItems.join(' · ')}</div>
+        ${s.comment?`<div class="si-comment" style="margin-top:3px">${s.comment}</div>`:''}
       </div>
       <div class="si-right"><div class="si-gain ${gainClass(s.gain)}">${fmtGain(s.gain)}</div></div>
     </div>
@@ -855,7 +864,7 @@ function showCompactTooltip(id, el) {
 }
 
 function sessionCompactHtml(s) {
-  const dot = s.place==='winner'?'var(--green)':s.place==='second'?'var(--amber)':'var(--red)';
+  const dot = s.place==='winner'?'var(--green)':s.place==='second'?'var(--amber)':s.place==='unranked'?'rgba(255,79,106,.4)':'var(--red)';
   return `<div class="session-compact" onclick="showCompactTooltip(${s.id}, this)">
     <div style="width:7px;height:7px;border-radius:50%;background:${dot};flex-shrink:0"></div>
     <div class="sc-date">${fmtDate(s.date)}</div>
@@ -882,7 +891,7 @@ function sessionHeatmapHtml() {
     // sort by date within month
     byMonth[m].sort((a,b) => a.date.localeCompare(b.date));
     const cells = byMonth[m].map(s => {
-      const cls = s.place==='winner'?'win':s.place==='second'?'second':'lose';
+      const cls = s.place==='winner'?'win':s.place==='second'?'second':s.place==='unranked'?'lose unranked':'lose';
       const tip = `${fmtDate(s.date)} · ${badgeHtml(s.place, s.rank, s.players).replace(/<[^>]+>/g,'')} · ${fmtGain(s.gain)}`;
       return `<div class="heatmap-cell ${cls}" onclick="showCompactTooltip(${s.id}, this)"></div>`;
     }).join('');
@@ -914,8 +923,9 @@ function renderStats() {
   const total = sessions.reduce((a,s)=>a+s.gain,0);
   const wins = sessions.filter(s=>s.place==='winner');
   const seconds = sessions.filter(s=>s.place==='second');
-  const losses = sessions.filter(s=>s.place==='loser');
-  const wr = Math.round(wins.length/sessions.length*100);
+  const losses = sessions.filter(s=>s.place==='loser'||s.place==='unranked');
+  const ranked = sessions.filter(s=>s.place!=='unranked');
+  const wr = sessions.length ? Math.round(wins.length/sessions.length*100) : 0;
   const avg = Math.round(total/sessions.length);
   const gains = sessions.map(s=>s.gain);
   // best/worst = by day (sum of all parties that day)
@@ -1180,7 +1190,7 @@ function openSessionForm(id) {
   const lastPlayers = getLastPlayers();
   const s = id ? sessions.find(x=>x.id===id) : null;
   currentPlace = s ? s.place : 'loser';
-  currentRank = s ? (s.rank || null) : null;
+  currentRank = s ? (s.rank !== undefined ? s.rank : null) : null;
   selectedPlayers = s ? (s.who_list || []) : [];
   document.getElementById('drawer-title').textContent = s ? 'Modifier la partie' : 'Nouvelle partie';
   document.getElementById('drawer-body').innerHTML=`
@@ -1254,14 +1264,12 @@ function rankToPlace(rank, players) {
 function rankEmoji(rank) {
   if (rank === 1) return '🥇';
   if (rank === 2) return '🥈';
-  if (rank === 3) return '🥉';
   return `#${rank}`;
 }
 
 function rankActiveClass(rank) {
   if (rank === 1) return 'active-1';
   if (rank === 2) return 'active-2';
-  if (rank === 3) return 'active-3';
   return 'active-other';
 }
 
@@ -1271,16 +1279,22 @@ function buildRankBtns(savedRank, numPlayers) {
   for (let i = 1; i <= n; i++) {
     const active = (savedRank === i || (!savedRank && currentRank === i));
     const cls = active ? rankActiveClass(i) : '';
-    html += `<button class="rank-btn ${cls}" onclick="selectRank(${i})">${i<=3?`<span class='rk-emoji'>${rankEmoji(i)}</span>`:`<span class='rk-num'>#${i}</span>`}</button>`;
+    const label = i <= 2
+      ? `<span class='rk-emoji'>${rankEmoji(i)}</span>`
+      : `<span class='rk-num'>#${i}</span>`;
+    html += `<button class="rank-btn ${cls}" onclick="selectRank(${i})">${label}</button>`;
   }
+  // "?" button for unranked loser
+  const unrankedActive = (currentRank === 0);
+  const unrankedCls = unrankedActive ? 'active-other' : '';
+  html += `<button class="rank-btn ${unrankedCls}" onclick="selectRank(0)" title="Loser sans classement" style="opacity:.7;font-size:16px">?</button>`;
   return html;
 }
 
 function selectRank(r) {
   currentRank = r;
   const players = parseInt(document.getElementById('f-players').value)||6;
-  currentPlace = rankToPlace(r, players);
-  // re-render rank row
+  currentPlace = (r === 0) ? 'unranked' : rankToPlace(r, players);
   const rr = document.getElementById('rank-row');
   if (rr) rr.innerHTML = buildRankBtns(r, players);
   updateCalc();
@@ -1401,7 +1415,7 @@ function saveSession(id) {
   else if(currentPlace==='second') gain=prize2Override-myInvest;
   else gain=-myInvest;
   const rank = currentRank;
-  const place = rank ? rankToPlace(rank, players) : currentPlace;
+  const place = (rank === 0) ? 'unranked' : (rank ? rankToPlace(rank, players) : currentPlace);
   const who_list = selectedPlayers.slice();
   const who = who_list.join(', ');
   const s={id:id||Date.now(),date:document.getElementById('f-date').value,players,recaves_total,my_recaves,place,rank,who,who_list,comment:document.getElementById('f-comment').value.trim(),gain};
