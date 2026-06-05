@@ -60,7 +60,7 @@ nav button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width
 .badge.win{background:var(--green-dim);color:var(--green)}
 .badge.lose{background:var(--red-dim);color:var(--red)}
 .badge.second{background:var(--amber-dim);color:var(--amber)}
-.si-bottom{border-top:1px solid var(--border);padding:8px 14px;display:flex;justify-content:flex-end}
+.si-bottom{border-top:1px solid var(--border);padding:8px 14px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .btn-edit{font-size:11px;color:var(--text2);background:none;border:1px solid var(--border2);border-radius:6px;padding:4px 10px;cursor:pointer;font-family:var(--sans);transition:color .15s,border-color .15s}
 .btn-edit:active{color:var(--green);border-color:var(--green)}
 .chart-wrap{padding:0 16px 16px}
@@ -730,23 +730,28 @@ function badgeHtml(place, rank, players) {
 function sessionItemHtml(s) {
   const pot = (s.players + s.recaves_total) * 5;
   const metaItems = [
-    s.players ? `${s.players}j` : null,
-    s.recaves_total ? `${s.recaves_total} recave${s.recaves_total>1?'s':''}` : null,
+    s.recaves_total ? `${s.recaves_total} rec.` : null,
     pot ? `pot ${pot}€` : null,
-    s.my_recaves ? `mes recaves: ${s.my_recaves}` : null,
+    s.my_recaves ? `mes rec. : ${s.my_recaves}` : null,
   ].filter(Boolean);
   return `<div class="session-item">
     <div class="si-top">
       <div class="si-date">${fmtDate(s.date)}</div>
       <div class="si-middle">
-        ${s.who?`<div class="si-who">${s.who}</div>`:''}
-        <div style="margin-top:3px">${badgeHtml(s.place, s.rank, s.players)}</div>
-        <div style="margin-top:4px;font-size:11px;color:var(--text3);font-family:var(--mono)">${metaItems.join(' · ')}</div>
-        ${s.comment?`<div class="si-comment" style="margin-top:3px">${s.comment}</div>`:''}
+        <div style="margin-bottom:5px">${badgeHtml(s.place, s.rank, s.players)}</div>
+        ${metaItems.length ? `<div style="font-size:11px;color:var(--text3);font-family:var(--mono);margin-bottom:3px">${metaItems.join(' · ')}</div>` : ''}
+        ${s.comment ? `<div class="si-comment">${s.comment}</div>` : ''}
       </div>
-      <div class="si-right"><div class="si-gain ${gainClass(s.gain)}">${fmtGain(s.gain)}</div></div>
+      <div class="si-right">
+        <div class="si-gain ${gainClass(s.gain)}">${fmtGain(s.gain)}</div>
+      </div>
     </div>
-    <div class="si-bottom"><button class="btn-edit" onclick="openSessionForm(${s.id})">✏ Modifier</button></div>
+    <div class="si-bottom">
+      <div style="flex:1;min-width:0;font-size:11px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-style:italic">
+        ${s.who ? '👥 ' + s.who : ''}
+      </div>
+      <button class="btn-edit" onclick="openSessionForm(${s.id})" style="flex-shrink:0">✏ Modifier</button>
+    </div>
   </div>`;
 }
 
